@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FocusGuard - 집중 지킴이</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background-color: #f5f0e8;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem 3rem;
+      transition: background-color 0.4s;
+    }
+
+    body.danger-mode {
+      background-color: #e03030;
+    }
+
+    body.empty-mode {
+      background-color: #1c2740;
+    }
+
+    .counter-box {
+      position: fixed;
+      top: 1rem; right: 1rem;
+      background: #fff;
+      border-radius: 10px;
+      padding: 8px 16px;
+      font-size: 13px;
+      color: #888;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+      z-index: 100;
+    }
+    .counter-box span { font-weight: 600; color: #333; }
+
+    .title-area { text-align: center; margin-bottom: 1.5rem; }
+    .title-area h1 { font-size: 2rem; font-weight: 700; color: #2c2c2c; letter-spacing: -0.5px; }
+    .title-area p  { font-size: 14px; color: #999; margin-top: 4px; }
+    body.danger-mode .title-area h1,
+    body.danger-mode .title-area p,
+    body.empty-mode .title-area h1,
+    body.empty-mode .title-area p { color: #fff; }
+
+    .cam-wrapper { width: 70%; max-width: 600px; }
+
+    #webcam-container {
+      width: 100%;
+      aspect-ratio: 4/3;
+      background: #ece7de;
+      border-radius: 16px;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.10);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #b0a99e;
+      font-size: 14px;
+      overflow: hidden;
+    }
+    #webcam-container canvas {
+      width: 100% !important;
+      height: 100% !important;
+      object-fit: cover;
+      border-radius: 14px;
+    }
+
+    .cam-placeholder { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .cam-placeholder svg { width: 48px; height: 48px; opacity: 0.35; }
+
+    #start-btn {
+      display: block;
+      margin: 1.25rem auto 0;
+      padding: 12px 36px;
+      background: #3b82f6;
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+      box-shadow: 0 4px 12px rgba(59,130,246,0.25);
+    }
+    #start-btn:hover  { background: #60a5fa; }
+    #start-btn:active { transform: scale(0.97); }
+    #start-btn:disabled {
+      background: #c8d8ee;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .status-badge {
+      display: flex; align-items: center; gap: 7px;
+      margin: 1.25rem auto 0;
+      width: fit-content;
+      padding: 9px 22px;
+      border-radius: 999px;
+      font-size: 14px; font-weight: 600;
+      background: #e8e2d6; color: #999;
+      transition: background 0.3s, color 0.3s;
+    }
+    .status-badge.safe   { background: #dcfce7; color: #16a34a; }
+    .status-badge.danger { background: #fff; color: #dc2626; }
+    .status-badge.empty  { background: #46537a; color: #fff; }
+
+    .divider {
+      width: 70%; max-width: 600px;
+      border: none; border-top: 1px solid #ddd6c8;
+      margin: 1.25rem auto 0;
+    }
+    body.danger-mode .divider,
+    body.empty-mode .divider { border-color: rgba(255,255,255,0.2); }
+
+    .prob-area {
+      width: 70%; max-width: 600px;
+      margin: 1rem auto 0;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .prob-row { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+    .prob-label { width: 68px; flex-shrink: 0; font-weight: 500; color: #555; }
+    .prob-bar-bg { flex: 1; height: 8px; background: #e4ddd3; border-radius: 999px; overflow: hidden; }
+    .prob-bar { height: 100%; border-radius: 999px; width: 0%; transition: width 0.2s; background: #93a4c3; }
+    .prob-bar.bar-danger { background: #f87171; }
+    .prob-bar.bar-safe   { background: #4ade80; }
+    .prob-val { width: 36px; text-align: right; font-size: 13px; color: #777; }
+
+    body.danger-mode .prob-label,
+    body.danger-mode .prob-val,
+    body.empty-mode .prob-label,
+    body.empty-mode .prob-val { color: #fff; }
+    body.danger-mode .prob-bar-bg,
+    body.empty-mode .prob-bar-bg { background: rgba(255,255,255,0.2); }
+
+    @media (max-width: 600px) {
+      .cam-wrapper, .divider, .prob-area { width: 95%; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="counter-box">오늘 감지 횟수 : <span id="count-num">0</span>회</div>
+
+  <div class="title-area">
+    <h1>FocusGuard</h1>
+    <p>집중 지킴이 — 실시간 핸드폰 감지 AI</p>
+  </div>
+
+  <div class="cam-wrapper">
+    <div id="webcam-container">
+      <div class="cam-placeholder" id="cam-placeholder">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+          <circle cx="12" cy="13" r="4"/>
+        </svg>
+        <span>시작하기를 누르면 카메라가 켜집니다</span>
+      </div>
+    </div>
+  </div>
+
+  <button id="start-btn" onclick="init()">시작하기</button>
+
+  <div class="status-badge" id="status-badge">⏳ 대기 중</div>
+
+  <hr class="divider" />
+
+  <!-- 클래스별 확률 막대는 모델 로드 후 자동 생성됩니다 -->
+  <div class="prob-area" id="label-container"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+  <script type="text/javascript">
+
+    const URL = "https://teachablemachine.withgoogle.com/models/it_cw6pEp/";
+
+    let model, webcam, labelContainer, maxPredictions;
+    let classLabels = [];
+    let detectCount = 0;
+    let isDanger = false;
+    let isRunning = false;
+
+    async function init() {
+        const startBtn = document.getElementById("start-btn");
+        startBtn.disabled = true;
+        startBtn.textContent = "불러오는 중...";
+
+        try {
+            const modelURL = URL + "model.json";
+            const metadataURL = URL + "metadata.json";
+
+            model = await tmImage.load(modelURL, metadataURL);
+            maxPredictions = model.getTotalClasses();
+            classLabels = model.getClassLabels();
+
+            const flip = true;
+            webcam = new tmImage.Webcam(720, 720, flip);
+            await webcam.setup();
+            await webcam.play();
+
+            document.getElementById("cam-placeholder").style.display = "none";
+            document.getElementById("webcam-container").appendChild(webcam.canvas);
+            startBtn.style.display = "none";
+
+            // 클래스 개수에 맞춰 확률 막대를 동적으로 생성
+            // -> HTML에 미리 만들어둔 행 개수와 모델 클래스 개수가 달라서
+            //    getElementById가 null을 반환하고 루프가 멈추는 문제를 방지
+            buildLabelRows();
+
+            isRunning = true;
+            window.requestAnimationFrame(loop);
+        } catch (err) {
+            console.error(err);
+            startBtn.disabled = false;
+            startBtn.textContent = "시작하기";
+            alert("모델 또는 웹캠을 불러오는 중 오류가 발생했습니다. 카메라 권한과 인터넷 연결을 확인해주세요.");
+        }
+    }
+
+    function buildLabelRows() {
+        labelContainer = document.getElementById("label-container");
+        labelContainer.innerHTML = "";
+
+        for (let i = 0; i < maxPredictions; i++) {
+            const row = document.createElement("div");
+            row.className = "prob-row";
+            row.innerHTML =
+                '<span class="prob-label">' + classLabels[i] + '</span>' +
+                '<div class="prob-bar-bg"><div class="prob-bar" id="bar-' + i + '"></div></div>' +
+                '<span class="prob-val" id="val-' + i + '">0.00</span>';
+            labelContainer.appendChild(row);
+        }
+    }
+
+    async function loop() {
+        if (!isRunning) return;
+
+        try {
+            webcam.update();
+            await predict();
+        } catch (err) {
+            // 한 프레임에서 오류가 나도 루프 전체가 멈추지 않도록 방어
+            console.error("predict 오류:", err);
+        }
+
+        window.requestAnimationFrame(loop);
+    }
+
+    async function predict() {
+        const prediction = await model.predict(webcam.canvas);
+
+        let phoneIndex = -1;
+        let emptyIndex = -1;
+
+        for (let i = 0; i < maxPredictions; i++) {
+            const prob = prediction[i].probability;
+            const bar = document.getElementById("bar-" + i);
+            const val = document.getElementById("val-" + i);
+
+            if (bar) bar.style.width = (prob * 100).toFixed(0) + "%";
+            if (val) val.textContent = prob.toFixed(2);
+
+            const name = classLabels[i].toLowerCase();
+            if (name.includes("phone") || name.includes("폰") || name.includes("핸드폰")) {
+                phoneIndex = i;
+                if (bar) bar.classList.add("bar-danger");
+            } else if (name.includes("empty") || name.includes("없음") || name.includes("자리비움") || name.includes("away")) {
+                emptyIndex = i;
+            } else {
+                if (bar) bar.classList.add("bar-safe");
+            }
+        }
+
+        const badge = document.getElementById("status-badge");
+        const phoneProbability = phoneIndex >= 0 ? prediction[phoneIndex].probability : 0;
+        const emptyProbability = emptyIndex >= 0 ? prediction[emptyIndex].probability : 0;
+
+        // 히스테리시스: 켜질 때와 꺼질 때 기준값을 다르게 둬서
+        // 확률이 경계값 근처에서 흔들려도 배경색이 깜빡이지 않도록 함
+        const PHONE_ENTER = 0.6;   // 이 값 이상이면 "핸드폰 감지" 상태로 전환
+        const PHONE_EXIT  = 0.35;  // 이 값보다 작아져야 "핸드폰 감지" 상태에서 해제
+
+        let nextIsDanger = isDanger;
+        if (phoneIndex >= 0) {
+            if (!isDanger && phoneProbability >= PHONE_ENTER) {
+                nextIsDanger = true;
+            } else if (isDanger && phoneProbability < PHONE_EXIT) {
+                nextIsDanger = false;
+            }
+        } else {
+            nextIsDanger = false;
+        }
+
+        if (nextIsDanger) {
+            if (!isDanger) {
+                detectCount++;
+                document.getElementById("count-num").textContent = detectCount;
+            }
+            isDanger = true;
+            document.body.classList.remove("empty-mode");
+            document.body.classList.add("danger-mode");
+            badge.className = "status-badge danger";
+            badge.textContent = "🚨 핸드폰 감지!";
+        } else {
+            isDanger = false;
+
+            if (emptyIndex >= 0 && emptyProbability >= 0.8) {
+                document.body.classList.remove("danger-mode");
+                document.body.classList.add("empty-mode");
+                badge.className = "status-badge empty";
+                badge.textContent = "🪑 자리 비움";
+            } else {
+                document.body.classList.remove("danger-mode", "empty-mode");
+                badge.className = "status-badge safe";
+                badge.textContent = "✅ 집중 중";
+            }
+        }
+    }
+  </script>
+</body>
+</html>
